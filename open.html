@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>커플 에니어그램 · Arom.D</title>
+<style>
+body{margin:0;background:#faf8f3;color:#174438;font:17px/1.65 system-ui,sans-serif}
+main{margin:18vh auto;padding:0 24px;max-width:32rem;word-break:keep-all}
+strong{font:32px Georgia,serif}a{color:inherit;display:inline-block;padding:12px 0}
+</style>
+</head>
+<body>
+<main><strong>Arom.D</strong>
+<p id="status" role="status">커플 에니어그램을 불러오고 있어요.</p>
+<a id="again" href="/">화면이 열리지 않으면 여기를 눌러 주세요.</a></main>
+<script>
+(async () => {
+  const guest = new URLSearchParams(location.search).has('u') || location.hash.includes('user')
+  const to = new URL('/', location.origin)
+  if (guest) to.searchParams.set('u', '')
+  to.searchParams.set('aromd_refresh', String(Date.now()))
+  document.getElementById('again').href = to.href
+  // Only the questionnaire's retired worker and its own cached shell.
+  // Leave other applications, authentication, local drafts and open tabs alone.
+  async function retire() {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/')
+      const expected = location.origin + '/sw.js'
+      if (reg && reg.scope === location.origin + '/' &&
+          [reg.active, reg.waiting, reg.installing].filter(Boolean).every(w => w.scriptURL === expected)) {
+        await reg.unregister()
+      }
+    } catch {}
+    try {
+      const names = (await caches.keys()).filter(n => n.startsWith('aromd-guest-'))
+      await Promise.all(names.map(n => caches.delete(n)))
+    } catch {}
+  }
+  await Promise.race([retire(), new Promise(resolve => setTimeout(resolve, 3500))])
+  location.replace(to.href)
+})()
+</script>
+</body>
+</html>
