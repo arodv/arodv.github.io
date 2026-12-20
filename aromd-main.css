@@ -72,7 +72,18 @@ fieldset,legend{margin:0;padding:0;border:none}
 .signin{padding:clamp(28px,3.2vw,52px)}
 .signin h2{margin:12px 0}
 .signin p,.sub{color:var(--sub);margin:6px 0 24px;font-size:15px}
-.signin .err{margin:15px 0}
+.signin .err{margin:12px 0 0;color:#90361c}
+.deskGate{margin:21px 0 0}
+.deskGate .entry{margin:0 0 18px}
+.deskGate input#pass{height:52px;letter-spacing:.22em;font-size:19px;background:#fffef9}
+.deskGate input#pass::placeholder{font-size:15px;letter-spacing:-.02em}
+.deskGate input#pass[aria-invalid=true]{box-shadow:0 0 0 3px #b94d2622}
+.deskGate button{position:relative}
+.deskGate button span{position:absolute;right:20px;font-weight:400}
+.deskGate[aria-busy=true] button{opacity:.86}
+.signin h2{letter-spacing:-.055em}
+.shareLine button{background:#f3f7ef;border-color:#759586}
+.shareLine button:active{box-shadow:0 0 0 4px #28694c1a}
 #login span{display:inline-block;margin-right:12px;font-weight:700;font-family:Arial;font-size:18px}
 .shareLine{margin-top:28px;padding-top:26px;border-top:1px solid var(--line)}
 #loginCopy{border-color:#658573;background:#f4f7ee}

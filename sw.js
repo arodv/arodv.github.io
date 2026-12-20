@@ -1,7 +1,7 @@
 // This domain also serves unrelated sites. Intercept only the questionnaire shell.
-const cacheName='aromd-guest-spark-8443490bad2fa618'
+const cacheName='aromd-guest-spark-5cf0a02ec86aad7f'
 // The Spark build injects a per-response SHA-256 integrity map for this release.
-const integrity={"/":"sha256-2oaEnpACVgk3VXXOLUnTyryTSYnOsOBZHmb9rOcRtII=","/aromd-main.css":"sha256-lAtgPzSMmCgVbbDZHJw11bPdmUVYgUNL7FCW1JpV9uQ=","/aromd-app.js":"sha256-N8xP1VSEPO/MGGxvtNsCFkAhQ9ubNctM18TX7uYWvGY=","/aromd-charts.css":"sha256-93Ptj1J50rnNmmce6ets+JMlY6F1uIR54c0JpRDG57A="}
+const integrity={"/":"sha256-2oaEnpACVgk3VXXOLUnTyryTSYnOsOBZHmb9rOcRtII=","/aromd-main.css":"sha256-3qkoKkjG+hd9g38Q3mB42AtLmCkoSsgX6mvQtNKYpbo=","/aromd-app.js":"sha256-5Dn4WQAcyCzAYQ484sGGUDFofnwaYlWcPp0cQoNK7kY=","/aromd-charts.css":"sha256-93Ptj1J50rnNmmce6ets+JMlY6F1uIR54c0JpRDG57A="}
 const files=integrity?Object.keys(integrity):['/','/ennea/main.css','/ennea/app.js','/ennea/charts.js','/ennea/charts.css','/ennea/model.mjs','/ennea/endpoint.js']
 async function installShell(){
   const requests=files.map(path=>{
@@ -29,7 +29,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
   // inside activate would block the very fetch needed for the navigation.
   void Promise.allSettled(clients.map(client=>{
     const u=new URL(client.url)
-    if(u.origin===location.origin && ['/', '/index.html'].includes(u.pathname) && !u.searchParams.has('admin'))
+    if(u.origin===location.origin && ['/', '/index.html'].includes(u.pathname))
       return client.navigate(u.href)
   }))
 })()))
@@ -38,11 +38,10 @@ self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||url.origin!==location.origin)return
   // The login entry contains the pin for this release's private panel.
   // Never serve an older browser cache entry when switching releases.
-  if(url.pathname==='/aromd-login.js'){
+  if(url.pathname==='/aromd-login.js'||url.pathname==='/aromd-sdk.js'){
     e.respondWith(fetch(e.request,{cache:'no-cache'}))
     return
   }
-  if(url.searchParams.has('admin'))return
   const path=url.pathname==='/index.html'?'/':url.pathname
   if(!files.includes(path))return
   e.respondWith((async()=>{
