@@ -139,6 +139,22 @@ label.field-label{display:block;color:var(--ink);font-size:13.5px;font-weight:50
 .lr-date{font-size:11.5px;margin-top:4px}
 .lr-del{display:grid;place-items:center;flex-shrink:0;color:#887d6f;width:32px;height:44px}
 .lr-del svg{pointer-events:none;margin:0}
+button.lr-del{width:44px;min-height:44px;padding:0;margin-inline-end:-4px;background:transparent;color:#776659}
+button.lr-del:is(:hover,:focus-visible,:active){background:#f9ebea;color:var(--cranberry)}
+#deleteDialog{border:var(--hair);border-radius:20px;color:var(--navy);background:var(--surface);box-shadow:0 20px 70px #1d213436;width:min(calc(100% - 36px),378px);padding:clamp(20px,5.8vw,27px);max-height:90dvh;text-align:left}
+#deleteDialog::backdrop{background:#161b31a1;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#deleteTitle{font-size:21px;margin:0 0 16px}
+#deleteWho{border-block:var(--hair);padding:13px 0;overflow-wrap:anywhere}
+#deleteWho strong{font-size:17px;margin-right:9px}
+#deleteWho span,#deleteWho time{color:var(--muted);font-size:13px}
+#deleteWho time{display:block;font-variant-numeric:tabular-nums;margin-top:2px;white-space:pre-wrap}
+#deleteDialog p{font-size:14px;margin:14px 0 18px}
+#deleteError{color:var(--cranberry);font-weight:500}
+#deleteError:empty{display:none}
+.delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#deleteConfirm{color:white;background:var(--cranberry);font-weight:600}
+#deleteConfirm:hover:not(:disabled){background:#772132}
+@media print{#deleteDialog,#deleteDialog::backdrop{display:none!important}}
 #listSearchInput{font-size:16px!important}
 #refreshBtn{font-size:20px;min-width:48px;padding:6px 12px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -212,7 +228,6 @@ th{color:var(--muted);font-size:12.5px;font-weight:500}
  .list-row{gap:8px;padding:12px 9px 12px 13px}
  .lr-name{font-size:15px}
  .lr-check{width:21px;height:21px}
- .lr-del{width:26px}
  .wrap:has(.progress-wrap){padding-top:5px}
  .q-single{padding:21px 0 5px}
  .q-big{margin:0 auto 22px}
@@ -2528,6 +2543,95 @@ function syncFromFirebase(){
   return pendingRead
 }
 
+// A confirmed, online-only operation. No background queue or automatic retry from the UI.
+async function removeOneResponse(rec,uid){
+  const authorized=()=>IS_ADMIN && verified() && uid===verifiedUid && state.view==='list' && !state.coupleSelecting
+  if(!authorized() || !navigator.onLine || !/^[A-Za-z0-9_-]{1,128}$/.test(rec.id))throw Error('unavailable')
+  const ref=store.collection('responses').doc(rec.id)
+  const marker=store.collection('aromd_delete').doc(uid)
+  return store.runTransaction(async tx=>{
+    if(!authorized() || !navigator.onLine)throw Error('unavailable')
+    const snap=await tx.get(ref)
+    if(!snap.exists)return false
+    if(JSON.stringify(readable(snap))!==JSON.stringify(rec))throw Error('changed')
+    const receipt=validDraftId(rec.id)?await tx.get(store.collection('aromd_receipts').doc(rec.id)):null
+    if(!authorized() || !navigator.onLine)throw Error('unavailable')
+    tx.set(marker,{id:rec.id,at:firebase.firestore.FieldValue.serverTimestamp()})
+    tx.delete(ref)
+    if(receipt?.exists)tx.delete(receipt.ref)
+    return true
+  })
+}
+
+function askDeleteResponse(app,rec){
+  if(!IS_ADMIN || !verified() || pendingRead || state.view!=='list' || state.coupleSelecting || document.getElementById('deleteDialog'))return
+  const uid=verifiedUid
+  const dialog=document.createElement('dialog')
+  dialog.id='deleteDialog'
+  dialog.className='no-print'
+  dialog.setAttribute('aria-labelledby','deleteTitle')
+  dialog.setAttribute('aria-describedby','deleteWho deleteWarning')
+  dialog.innerHTML=`
+    <h2 id="deleteTitle">이 응답을 삭제할까요?</h2>
+    <div id="deleteWho"><strong></strong><span></span><time></time></div>
+    <p id="deleteWarning">선택한 응답 한 건만 삭제됩니다.<br>삭제한 응답은 되돌릴 수 없습니다.</p>
+    <p id="deleteError" role="alert"></p>
+    <div class="delete-actions">
+      <button type="button" id="deleteCancel" class="btn-ghost" autofocus>취소</button>
+      <button type="button" id="deleteConfirm">삭제</button>
+    </div>`
+  const who=dialog.querySelector('#deleteWho')
+  who.querySelector('strong').textContent=rec.name||'이름 없음'
+  who.querySelector('span').textContent=rec.spouse?'배우자 '+rec.spouse:''
+  const d=new Date(rec.date)
+  const pad=n=>String(n).padStart(2,'0')
+  who.querySelector('time').textContent=rec.date?
+    `제출일  ${d.getFullYear()}.${pad(d.getMonth()+1)}.${pad(d.getDate())}  ${pad(d.getHours())}:${pad(d.getMinutes())}`:'제출일 미상'
+  const cancel=dialog.querySelector('#deleteCancel'), confirm=dialog.querySelector('#deleteConfirm')
+  const error=dialog.querySelector('#deleteError')
+  let busy=false
+  const close=()=>{dialog.close();dialog.remove()}
+  dialog.oncancel=e=>{e.preventDefault();if(!busy)close()}
+  cancel.onclick=()=>{if(!busy)close()}
+  confirm.onclick=async()=>{
+    if(busy || !dialog.open)return
+    if(!verified()||verifiedUid!==uid){close();void lockDesk();return}
+    if(!navigator.onLine){error.textContent='인터넷 연결을 확인한 뒤 다시 시도해 주세요.';return}
+    busy=true
+    cancel.disabled=confirm.disabled=true
+    confirm.textContent='삭제 중…'
+    error.textContent=''
+    const wait=setTimeout(()=>{error.textContent='서버에서 처리 결과를 확인하고 있어요. 잠시만 기다려 주세요.'},10000)
+    let removed
+    try{
+      removed=await removeOneResponse(rec,uid)
+    }catch(e){
+      if(!dialog.isConnected)return
+      if(!verified()||verifiedUid!==uid){close();void lockDesk();return}
+      error.textContent=e.message==='changed'?'응답 정보가 바뀌었습니다. 취소 후 목록을 새로고침해 주세요.':
+        e.code==='permission-denied'?'삭제 권한을 확인할 수 없어요. 관리자 계정으로 다시 로그인해 주세요.':
+        '삭제 결과를 확인하지 못했어요. 인터넷 연결 후 목록을 새로고침해 주세요.'
+      busy=false
+      cancel.disabled=false
+      confirm.disabled=e.message==='changed'
+      confirm.textContent='삭제'
+      cancel.focus()
+      return
+    }finally{clearTimeout(wait)}
+    if(!verified()||verifiedUid!==uid)return
+    state.responses=state.responses.filter(r=>r.id!==rec.id)
+    state.coupleSelected=(state.coupleSelected||[]).filter(r=>r.id!==rec.id)
+    if(state.lastResult?.id===rec.id)state.lastResult=null
+    if([state.couple?.a,state.couple?.b].some(r=>r?.id===rec.id))state.couple=null
+    if(!dialog.isConnected)return
+    close()
+    if(state.view==='list')void renderList(app)
+    showToast(removed?'응답 한 건을 삭제했습니다.':'이미 삭제된 응답입니다.')
+  }
+  app.appendChild(dialog)
+  dialog.showModal()
+}
+
 async function renderList(app){
   const selecting = state.coupleSelecting || false;
   const selected = state.coupleSelected || [];
@@ -2651,13 +2755,12 @@ async function renderList(app){
             <div class="lr-type" style="background:${typeColor(top.id)};">${w.label}</div>
             <div class="lr-date mono">${dateStr}</div>
           </div>
-          <div class="lr-del" data-id="${esc(rec.id)}" title="삭제"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></div>`;
-        row.onclick = (e)=>{
-          if(e.target.classList.contains('lr-del')){
-            e.stopPropagation();
-          showToast('기존 응답 보호를 위해 관리자 화면에서 삭제할 수 없습니다.','error');
-            return;
-          }
+          <button type="button" class="lr-del" data-id="${esc(rec.id)}" title="삭제" aria-label="${esc(rec.name)} 응답 삭제"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>`;
+        row.querySelector('.lr-del').onclick=e=>{
+          e.stopPropagation()
+          askDeleteResponse(app,rec)
+        }
+        row.onclick = ()=>{
           state.lastResult = rec; state.view='result'; render();
         };
       }
@@ -2665,6 +2768,7 @@ async function renderList(app){
       row.setAttribute('role',selecting?'checkbox':'button')
       if(selecting)row.setAttribute('aria-checked',String(isSel))
       row.addEventListener('keydown',e=>{
+        if(e.target!==row)return
         if(e.key==='Enter'||e.key===' '){ e.preventDefault();row.click() }
       })
       tbody.appendChild(row);
@@ -2711,7 +2815,7 @@ async function renderList(app){
           // 조합 중이면 아주 잠깐만 한 번 더 기다렸다가, 그래도 진행 (반응 속도 유지)
           if(composing && !waited){ waited = true; timer = setTimeout(run, 110); return; }
           const v = si.value;
-          if(v === lastPainted) return;   // 바뀐 게 없으면 그리지 않음
+          if(!si.isConnected || v === lastPainted) return;   // 바뀐 게 없으면 그리지 않음
           lastPainted = v;
           state.listSearch = v;
           state.listPage = 0;
