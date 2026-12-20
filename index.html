@@ -665,6 +665,203 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 }
 @media print{.eve-art,.eve-script,.eve-more{display:none}}
 </style>
+<style id="holiday-paper">
+/* The screen theme is scoped to the existing CHRISTMAS_THEME flag. */
+@media screen {
+ html.holiday {
+   --pine:#102821; --bough:#17382e; --parchment:#fcfaf4; --foil:#c9a252;
+   --merlot:#8f2431; --mulled:#741b26; --gold-script:#805516; --light-gold:#f0cf88;
+   --fir:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 36'%3E%3Cg fill='none' stroke='%23ceab60' stroke-width='1.35' stroke-linecap='round'%3E%3Cpath d='M3 28Q19 15 52 13M12 22Q22 23 33 30M20 18Q28 12 32 5M24 18q15 0 22 7M8 24l3-9M11 22l6-12M14 21l8-12M17 19l11-13M25 14l2-9M29 10l6-1M30 13l9-6M33 15l10-7M38 14l12-6M45 13l10-4M47 13l11 1M42 14l11 4M38 15l10 4M32 16l10 5M29 18l7 6M36 20l6 7M15 22l2 6M19 23l5 9M22 25l7 8M22 24l8 1M26 26l9 2'/%3E%3C/g%3E%3Cpath fill='%23e0b96a' d='M54 19q.5 7 6 7-5.5 0-6 7 0-7-6-7 6 0 6-7ZM7 4q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5Z'/%3E%3C/svg%3E");
+   --engraving:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 82 62'%3E%3Cg fill='none' stroke='%23b78934' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M4 55V30q0-12 9-12c7 0 7-8 2-8s-5 8-1 8c4 0 4-4 0-4M10 14Q10 4 25 4h49M4 23Q3 6 21 4M22 10q19 8 32-2M8 25q7 10 1 21'/%3E%3C/g%3E%3Cpath fill='%23bc903f' d='M25 15c.5 6 2 8 8 9-6 1-7.5 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM37 16q0 4 4 4-4 .2-4 4-.4-4-4-4 4 0 4-4ZM18 31q0 4 3 4-3 0-3 4 0-4-3-4 3 0 3-4Z'/%3E%3C/svg%3E");
+   --winter-night:radial-gradient(ellipse at 76% 8%,#ceaa5d25,transparent 37%),radial-gradient(ellipse at 5% 100%,#b1924e18,transparent 35%),linear-gradient(153deg,var(--pine),var(--bough));
+   --invitation:radial-gradient(ellipse at 0 0,#f6e2b461,transparent 40%),radial-gradient(ellipse at 100% 100%,#f2d5953b,transparent 38%),var(--parchment);
+   --gilt:0 0 0 1px #fff5d84a, inset 0 0 0 5px var(--parchment), inset 0 0 0 6px #c9a25260, 0 5px 10px #06150f26,0 13px 28px -16px #04110da6;
+ }
+ /* Keep the existing header geometry and navigation. */
+ .holiday .topbar{transition:border-color .3s,box-shadow .3s}
+ .holiday:not(:has(.eve-cover,.q-single)) .topbar{
+   color:var(--parchment);background:linear-gradient(108deg,#102821fa,#17382ef7);
+   box-shadow:0 2px 12px #081e1714;border-color:#c9a25294;
+   width:100%;max-width:none;padding-inline:max(calc(50% - 360px),20px);
+ }
+ .holiday:not(:has(.eve-cover,.q-single)) .brand{color:var(--parchment)}
+ .holiday:not(:has(.eve-cover,.q-single)) .brand :is(circle,#starTop){stroke:var(--light-gold)}
+ .holiday:not(:has(.eve-cover,.q-single)) .brand #starTop circle{fill:var(--light-gold);stroke:none}
+ .holiday:not(:has(.eve-cover,.q-single)) :is(.edition,.topbar .navlink,.edition svg){color:var(--light-gold)}
+ .holiday:not(:has(.eve-cover,.q-single)) .topbar .navlink:focus-visible{outline-color:var(--light-gold)}
+ .holiday .edition:before,.holiday:not(:has(.q-single)) .topbar:has(.navlink) .brand:after{
+   content:"";display:inline-block;flex:none;width:46px;height:30px;background:var(--fir) center/contain no-repeat;pointer-events:none
+ }
+ .holiday .edition svg{display:none}
+ .holiday:has(.eve-cover) .edition:before{margin-right:9px}
+ .holiday .edition{white-space:nowrap}
+ .holiday:has(.q-single) .edition:before{width:33px;opacity:.86}
+ .holiday:has(.q-single) .edition{color:#75492b}
+ .holiday #app :is(.btn-primary,.eve-action,#adminPwBtn,#manualBtn){
+   color:#fffdf8;background:var(--merlot);border-color:#721e29;
+   box-shadow:inset 0 1px 0 #ffead843,0 1px 2px #5915220d,0 8px 15px -8px #60132450
+ }
+ @media(hover:hover){
+  .holiday #app :is(.btn-primary,.eve-action,#adminPwBtn,#manualBtn):hover:not(:disabled){background:var(--mulled);filter:none}
+ }
+ /* Snow only in the margins of the invitations. Without :has(), default to a still page. */
+ .holiday .winter i,.holiday .winter .frost{display:none;animation:none}
+ .holiday .winter{background:linear-gradient(150deg,#faf7ef,#f6f2ea)}
+ .holiday:has(.eve-cover,#metaName,.top-result-banner){background:var(--pine)}
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .winter{display:block;background:var(--winter-night);pointer-events:none}
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .winter i{
+   display:block;width:min(3.5px,var(--d));height:auto;top:0;border-radius:50%;background:white;
+   box-shadow:0 0 4px #fff9;animation:paperFall calc(var(--pace) * 1.5) linear calc(var(--delay) * 2.3) infinite
+ }
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .winter i:nth-child(3n){width:2px}
+ @keyframes paperFall{
+   0%{transform:translate3d(-6px,-5vh,0);opacity:0}
+   12%{opacity:.76}45%{transform:translate3d(13px,43vh,0);opacity:.45}
+   83%{opacity:.8}100%{transform:translate3d(-11px,101vh,0);opacity:0}
+ }
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .site-footer{border-color:#f3d69345}
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .footer-brand{color:var(--light-gold)}
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) :is(.footer-line,.footer-copy){color:#d0ddd3}
+ /* The two entry covers retain the original image, type order and breakpoints. */
+ .holiday:has(.eve-cover,.eve-desk){--eve-night:var(--pine);--eve-red:var(--merlot)}
+ .holiday #app .eve-cover{background:transparent}
+ .holiday #app .eve-cover .eve-copy,.holiday #app .top-result-banner{
+   position:relative;color:var(--pine);border:1px solid var(--foil);border-radius:21px;
+   background:var(--invitation);box-shadow:var(--gilt);--curl:72px
+ }
+ .holiday #app .eve-cover .eve-copy{
+   width:min(41.5%,602px);margin:40px max(3.5%,calc(24% - 301px)) 0 0;
+   padding:clamp(36px,3.3vw,60px) clamp(22px,3.2vw,56px) 25px
+ }
+ .holiday #app :is(.eve-copy,.top-result-banner)::before,.holiday #app :is(.eve-copy,.top-result-banner)::after{
+   content:"";position:absolute;inset:10px auto auto 10px;width:var(--curl);aspect-ratio:82/62;
+   background:var(--engraving) left top/contain no-repeat;border:0;border-radius:0;pointer-events:none
+ }
+ .holiday #app :is(.eve-copy,.top-result-banner)::after{inset:auto 10px 10px auto;transform:rotate(180deg)}
+ .holiday .eve-cover .eve-script{font-size:clamp(40px,4.65vw,69px);color:var(--gold-script);margin:0 auto 10px;line-height:1.2;text-shadow:0 1px 1px #fff}
+ .holiday #app .eve-cover :is(.intro-title,h3){color:var(--pine);font-size:clamp(27px,2.65vw,42px);margin-bottom:14px}
+ .holiday #app .eve-cover :is(.eve-lead,.helper){color:#40544e;margin-bottom:22px}
+ .holiday #app .eve-cover .eve-facts{color:#3c493f;margin-bottom:23px}
+ .holiday .eve-cover .eve-facts span+span{border-color:#c9a252b0}
+ .holiday .eve-cover :is(.eve-facts,.eve-more,.pw-field) svg{color:var(--gold-script)}
+ .holiday #app .eve-cover :is(.eve-more,#adminPwCancel){color:#36534a;margin-top:8px}
+ .holiday #app .eve-cover #adminPwCancel:after{color:var(--gold-script)}
+ .holiday .eve-cover button:focus-visible{outline-color:var(--bough)}
+ .holiday #app .eve-cover #adminPwInput{border-color:#b9ad90;background:#fffefc;color:var(--pine)}
+ .holiday #app .eve-cover #adminPwInput:focus{border-color:var(--bough)!important;box-shadow:0 0 0 3px #345a4629}
+ .holiday #app .eve-cover #adminPwErr{color:var(--merlot)}
+ .holiday:has(.eve-visit) #app>.card,.holiday:has(#metaName,.top-result-banner) #app .card:not(#guideCard){
+   border-color:var(--foil);background:var(--parchment);box-shadow:0 1px 2px #021c1244,0 10px 22px -8px #05171056
+ }
+ .holiday:has(.eve-visit) #app>.card>h3,.holiday:has(#metaName,.top-result-banner) #app>.card>h3{color:var(--bough)}
+ .holiday #app>.card:has(#metaName){position:relative;box-shadow:var(--gilt)}
+ .holiday #app>.card:has(#metaName):before,.holiday:has(.eve-visit) #app>.card:before{
+   content:"";float:right;width:58px;height:32px;margin:-7px -6px 0 0;
+   background:var(--fir) center/contain no-repeat;transform:scaleX(-1);pointer-events:none
+ }
+ .holiday:has(#metaName) .progress-wrap{background:var(--bough);color:var(--parchment);padding-inline:3px}
+ .holiday:has(#metaName) .progress-track{background:#fbebc350}
+ .holiday:has(#metaName) .progress-label{color:var(--light-gold)}
+ .holiday:has(#metaName) #app>.card{margin-top:10px}
+ .holiday:has(.top-result-banner) #app>.no-print{--muted:#f1e7d2}
+ .holiday:has(.top-result-banner) #app>.no-print .btn-ghost{background:var(--parchment);border-color:var(--foil);color:var(--bough)}
+ .holiday:has(.top-result-banner) #app>.no-print .btn-ghost:hover{background:#f4e9d0}
+ .holiday:has(.top-result-banner) #app>.no-print .navlink{color:var(--light-gold)}
+ .holiday #app .top-result-banner{--curl:64px}
+ .holiday #app .top-result-banner+.card{position:relative}
+ .holiday:has(.top-result-banner,#metaName) #app>.no-print :focus-visible,.holiday:has(#metaName) #nextBtn:focus-visible{outline-color:var(--light-gold)}
+ .holiday #app .top-result-banner .eyebrow{padding-inline:30px}
+ .holiday #app .top-result-banner .eyebrow{color:var(--gold-script)}
+ .holiday #app .top-result-banner h2 span,.holiday #app .top-result-banner p[style]{color:var(--merlot)!important}
+ .holiday #app .top-result-banner p{color:#384d45}
+ .holiday #app .dc-summary>div{outline:1px solid #dcc38b95;outline-offset:-1px}
+ /* No festive motion in questions, including when an admin runs the test. */
+ .holiday:has(.q-single) .winter{display:none}
+ .holiday:has(.q-single),.holiday:has(.q-single) .topbar{background:#f6f2ea}
+ .holiday .q-single .q-big,.holiday .q-single .qnum{color:#1b2335}
+ .holiday .q-single .scale label:not(.checked){color:#172335;border-color:#d1c8b7;background:#fffefb}
+ .holiday .q-single .scale label:not(.checked):before{color:#534d41}
+ .holiday .q-single .scale label.checked{background:var(--bough);border-color:#0f211c;color:white}
+ .holiday .q-single .scale label.checked:before{color:#ffe2a5}
+ .holiday:has(.q-single) .progress-fill{background:linear-gradient(90deg,var(--bough) 0%,#295746 92%,var(--foil))}
+ .holiday:has(.q-single) .progress-label{color:#393f41}
+ .holiday .scale label:has(input:focus-visible){outline-color:var(--merlot)}
+ @media(hover:hover){
+  .holiday .q-single .scale label:not(.checked):hover{border-color:#8f6934;background:#fdf9ef;color:var(--bough)}
+ }
+}
+@media screen and (max-width:600px){
+ .holiday:not(:has(.eve-cover,.q-single)) .topbar{padding-inline:16px}
+ .holiday .edition:before,.holiday:not(:has(.q-single)) .topbar:has(.navlink) .brand:after{width:34px;height:22px}
+ .holiday:has(.eve-cover) .edition:before{margin-right:4px}
+ .holiday #app .top-result-banner{--curl:46px}
+ .holiday #app .top-result-banner .eyebrow{padding-inline:16px;line-height:1.65}
+ .holiday .topbar #navRight:empty{display:none}
+}
+@media screen and (max-width:355px){
+ .holiday .edition:before,.holiday:has(.q-single) .edition:before{width:24px}
+ .holiday:not(:has(.eve-cover,.q-single)) .topbar{padding-inline:12px}
+}
+@media screen and (max-width:840px) and (orientation:portrait),screen and (max-width:680px){
+ .holiday #app .eve-cover{--scene:min(115vw,53svh)}
+ .holiday #app .eve-cover:before{height:calc(var(--scene)*.91 + 6px)}
+ .holiday .eve-cover .eve-art:before{background:linear-gradient(180deg,#081f24ab,transparent 16%,transparent 80%,#102821b8),linear-gradient(90deg,#102821 0,transparent max(8%,calc(50% - var(--scene)*.32)),transparent min(92%,calc(50% + var(--scene)*.32)),#122e26 100%)}
+ .holiday #app .eve-cover .eve-copy{margin:0 auto max(15px,env(safe-area-inset-bottom));width:min(490px,calc(100% - 32px));padding:24px 23px 11px;--curl:48px}
+ .holiday #app .eve-cover .eve-script{font-size:clamp(37px,min(10.8vw,5.3svh),54px);line-height:1.18;margin:0 auto 6px}
+ .holiday #app .eve-cover :is(.intro-title,h3){font-size:clamp(25px,7vw,32px);margin-bottom:10px}
+ .holiday #app .eve-cover :is(.eve-lead,.helper){margin-bottom:15px;font-size:14.5px}
+ .holiday #app .eve-cover .eve-facts{margin-bottom:17px}
+ .holiday #app .eve-cover :is(.eve-more,#adminPwCancel){margin-top:3px}
+ .holiday #app .eve-cover :is(.eve-action,#adminPwBtn){height:53px}
+ .holiday #app .eve-cover #adminPwErr{margin-block:2px 4px}
+ @media(min-height:781px){
+  .holiday #app .eve-cover .eve-copy{padding-block:29px 16px}
+  .holiday #app .eve-cover:before{height:calc(var(--scene)*.93 + 10px)}
+  .holiday #app .eve-cover .eve-script{margin-bottom:9px}
+  .holiday #app .eve-cover .eve-facts{margin-bottom:20px}
+ }
+}
+@media screen and (max-width:680px) and (max-height:760px){
+ .holiday #app .eve-cover{--scene:min(108vw,50svh)}
+ .holiday #app .eve-cover .eve-copy{padding:19px 20px 8px;--curl:42px}
+ .holiday #app .eve-cover .eve-script{margin-bottom:3px}
+ .holiday #app .eve-cover :is(.intro-title,h3){margin-bottom:7px}
+ .holiday #app .eve-cover :is(.eve-lead,.helper,.eve-facts){margin-bottom:12px}
+ .holiday #app .eve-cover :is(.eve-more,#adminPwCancel){margin-top:1px}
+}
+@media screen and (max-width:680px) and (max-height:649px){
+ .holiday #app .eve-cover{--scene:44svh}
+ .holiday #app .eve-cover .eve-copy{margin-bottom:9px;padding:15px 17px 5px}
+ .holiday #app .eve-cover .eve-script{font-size:34px}
+ .holiday #app .eve-cover :is(.eve-action,#adminPwBtn){height:48px;min-height:48px}
+ .holiday #app .eve-cover :is(.eve-lead,.helper){font-size:13px}
+}
+@media screen and (min-width:681px) and (orientation:landscape) and (max-height:650px){
+ .holiday #app .eve-cover .eve-copy{width:43%;margin:46px 3% 6px 0;padding:15px 22px 5px;--curl:42px}
+ .holiday #app .eve-cover .eve-script{font-size:clamp(30px,4vw,45px);margin-bottom:5px}
+ .holiday #app .eve-cover :is(.intro-title,h3){margin-bottom:6px;font-size:23px}
+ .holiday #app .eve-cover :is(.helper,.eve-lead,.eve-facts){margin-bottom:11px;font-size:13px}
+ .holiday #app .eve-cover :is(.eve-more,#adminPwCancel){margin-top:0}
+}
+@media screen and (prefers-reduced-motion:reduce){
+ .holiday:has(.eve-cover,#metaName,.top-result-banner) .winter i{display:none;animation:none}
+}
+/* The print sheet contains only report content. Distinguish the series by dash and marker shape. */
+@media print{
+ html,body,body>#printArea{background:#fff!important;color:#000!important}
+ body>#printArea *{color:#000!important;text-shadow:none!important;animation:none!important}
+ #printArea :is(.p-banner,.p-badge,th,td,section,article,header,footer){background:#fff!important}
+ #printArea :is(.p-block,.p-heading,.p-footer){border-color:#666!important}
+ #printArea .p-badge{box-shadow:none!important;outline:1px solid #666;outline-offset:-1px}
+ #printArea .dc-track{background:#eee!important}
+ #printArea .dc-track i{background:#222!important}
+ #printArea svg{filter:grayscale(1)}
+ #printArea svg text,#printArea svg tspan{fill:#000!important}
+ #printArea .dc-profile>rect{fill:#fff}
+ .winter,.topbar,.eve-art,.eve-flurry,.edition,.season-bells,.site-footer{display:none!important}
+}
+
+</style>
 </head>
 <body>
 <script>
