@@ -1,7 +1,7 @@
 // This domain also serves unrelated sites. Intercept only the questionnaire shell.
-const cacheName='aromd-guest-spark-5cf0a02ec86aad7f'
+const cacheName='aromd-guest-spark-8c4be76f4135c4ec'
 // The Spark build injects a per-response SHA-256 integrity map for this release.
-const integrity={"/":"sha256-2oaEnpACVgk3VXXOLUnTyryTSYnOsOBZHmb9rOcRtII=","/aromd-main.css":"sha256-3qkoKkjG+hd9g38Q3mB42AtLmCkoSsgX6mvQtNKYpbo=","/aromd-app.js":"sha256-5Dn4WQAcyCzAYQ484sGGUDFofnwaYlWcPp0cQoNK7kY=","/aromd-charts.css":"sha256-93Ptj1J50rnNmmce6ets+JMlY6F1uIR54c0JpRDG57A="}
+const integrity={"/":"sha256-2oaEnpACVgk3VXXOLUnTyryTSYnOsOBZHmb9rOcRtII=","/aromd-main.css":"sha256-sGki4MsjCQVzdpIJ5g/PU/xlBYMhWdEVE+LshBaFSFI=","/aromd-app.js":"sha256-fC9TwVacZZ3lSduo9unhaMn9cu7ffmqayHdaROtLJjI=","/aromd-charts.css":"sha256-93Ptj1J50rnNmmce6ets+JMlY6F1uIR54c0JpRDG57A="}
 const files=integrity?Object.keys(integrity):['/','/ennea/main.css','/ennea/app.js','/ennea/charts.js','/ennea/charts.css','/ennea/model.mjs','/ennea/endpoint.js']
 async function installShell(){
   const requests=files.map(path=>{
