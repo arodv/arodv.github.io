@@ -284,6 +284,7 @@
 
 <!-- Firebase SDK (compat 버전 - 전역 firebase 객체 사용) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* ================= Firebase 초기화 ================= */
@@ -295,53 +296,55 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "494199832878",
   appId: "1:494199832878:web:60375224d767c341c97abf"
 };
-let _db = null;
-let FIREBASE_READY = false;
-try{
-  if(window.firebase && firebase.initializeApp){
-    firebase.initializeApp(FIREBASE_CONFIG);
-    _db = firebase.firestore();
-    FIREBASE_READY = true;
-  }
-}catch(e){ console.warn('Firebase 초기화 실패:', e); FIREBASE_READY = false; }
 
-// Firestore에 응답 저장
-async function fbSaveResponse(record){
-  if(!FIREBASE_READY) return false;
-  try{
-    // undefined 값은 Firestore가 거부하므로 JSON 왕복으로 제거
-    const clean = JSON.parse(JSON.stringify(record));
-    delete clean._pending; // 내부 플래그는 Firebase에 저장하지 않음
-    await _db.collection('responses').doc(clean.id).set(clean);
-    return true;
-  }catch(e){ console.warn('Firestore 저장 실패:', e); return false; }
+const classicGuest=new URLSearchParams(location.search).has('u')||location.hash.includes('user')
+let store=null, auth=null, verifiedUntil=0, verifiedUid='', expiry, lockPending=false
+const fromServer={source:'server'}
+
+try{
+  const app=firebase.initializeApp(FIREBASE_CONFIG,classicGuest?'classic-guest':'classic-desk')
+  store=app.firestore()
+  if(!classicGuest)auth=app.auth()
+  
+}catch(e){ console.warn('Firebase 연결을 시작하지 못했습니다.') }
+function limitTime(op,ms=14000){
+  let timer
+  return Promise.race([op,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error('timeout')),ms)})]).finally(()=>clearTimeout(timer))
 }
-// Firestore에서 전체 응답 불러오기
+function verified(){
+  return !lockPending && verifiedUid && verifiedUntil>Date.now() && auth?.currentUser?.uid===verifiedUid
+}
+function readable(data){
+ const r=data.data(), date=r.date?.toDate?.()||new Date(r.date)
+ const text=x=>typeof x==='string'?x:''
+ const scores={}
+ for(let i=1;i<=9;i++) scores[i]=Number(r.scores?.[i])||0
+ return {id:data.id,name:text(r.name),spouse:text(r.spouse),gender:text(r.gender),relation:text(r.relation),
+   job:text(r.job),birth:text(r.birth),date:Number.isFinite(date.getTime())?date.toISOString():'',scores}
+}
 async function fbGetResponses(){
-  if(!FIREBASE_READY) return null;
-  try{
-    const snap = await _db.collection('responses').orderBy('date','asc').get();
-    return snap.docs.map(d=>d.data());
-  }catch(e){ console.warn('Firestore 불러오기 실패:', e); return null; }
+ if(!verified())throw Error('auth')
+ const snapshot=await limitTime(store.collection('responses').get(fromServer))
+ if(!verified()||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)throw Error('offline')
+ return snapshot.docs.map(readable).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
 }
-// Firestore에서 응답 삭제
-async function fbDeleteResponse(id){
-  if(!FIREBASE_READY) return false;
-  try{ await _db.collection('responses').doc(id).delete(); return true; }
-  catch(e){ console.warn('Firestore 삭제 실패:', e); return false; }
+async function received(id){
+ const snap=await limitTime(store.doc('aromd_receipts/'+id).get(fromServer),4500)
+ return !snap.metadata.fromCache&&!snap.metadata.hasPendingWrites&&snap.exists&&snap.data().received===true
 }
-// 공용 설정(결과 즉시 표시 여부 등)을 Firebase에 저장/조회 → 모든 기기 공유
-async function fbSaveSettings(s){
-  if(!FIREBASE_READY) return false;
-  try{ await _db.collection('config').doc('settings').set(JSON.parse(JSON.stringify(s))); return true; }
-  catch(e){ console.warn('설정 저장 실패:', e); return false; }
+async function fbSaveResponse(record){
+ if(!store||!navigator.onLine)return false
+ const {id,name,gender,birth,spouse,job,answers,scores}=record
+ const data={id,name,gender,birth,spouse,job,answers,scores,revision:2,date:firebase.firestore.FieldValue.serverTimestamp()}
+ const batch=store.batch()
+ batch.set(store.doc('responses/'+id),data)
+ batch.set(store.doc('aromd_receipts/'+id),{received:true})
+ try{await limitTime(batch.commit());return true}
+ catch{try{return await received(id)}catch{return false}}
 }
 async function fbGetSettings(){
-  if(!FIREBASE_READY) return null;
-  try{
-    const doc = await _db.collection('config').doc('settings').get();
-    return doc.exists ? doc.data() : null;
-  }catch(e){ console.warn('설정 조회 실패:', e); return null; }
+ if(!store)return null
+ try{return (await limitTime(store.doc('config/public').get(fromServer),4000)).data()||null}catch{return null}
 }
 </script>
 
@@ -519,12 +522,11 @@ function _lsGet(key, fallback){
 function _lsSet(key, val){
   try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
 }
-function getResponses(){ return _lsGet('kepti_responses', []); }
-function saveResponses(list){ _lsSet('kepti_responses', list); }
+function getResponses(){return verified()?state.responses:[]}
 function getSettings(){ return _lsGet('kepti_settings', {showResultImmediately:false}); }
 function saveSettings(s){ _lsSet('kepti_settings', s); }
 function saveDraft(){
-  const draft = { answers: state.answers, page: state.page, meta: state.meta, ts: Date.now() };
+  const draft = { answers: state.answers, page: state.page, meta: state.meta, submission: state.submission, ts: Date.now() };
   _lsSet('kepti_draft', draft);
 }
 function getDraft(){ return _lsGet('kepti_draft', null); }
@@ -591,20 +593,86 @@ const _params = new URLSearchParams(location.search||'');
 const IS_USER = _params.has('u') || (location.hash||'').indexOf('user') > -1;
 const IS_ADMIN = !IS_USER;
 
-// 관리자 비밀번호 (SHA-256 해시로 저장 — 소스에 비밀번호가 그대로 노출되지 않음)
-// 현재 비밀번호: 3414  /  바꾸고 싶으면 새 비밀번호의 SHA-256 해시로 아래 값만 교체
-const ADMIN_PASSWORD_HASH = "801f8522550bb91046be645c095a7559888de63b4b49079dc3c400b6c004e588";
-async function sha256Hex(str){
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const utf=s=>new TextEncoder().encode(s)
+const hex=a=>Array.from(a,x=>x.toString(16).padStart(2,'0')).join('')
+const hash=async a=>new Uint8Array(await crypto.subtle.digest('SHA-256',a))
+function base64(a){
+  let s=''
+  for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384))
+  return btoa(s)
+}
+const un64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
+async function deskKeys(input,salt){
+  if(!input||!/^([0-9a-f]{32})$/.test(salt))throw Error()
+  const raw=utf(input)
+  const src=await crypto.subtle.importKey('raw',raw,'PBKDF2',false,['deriveBits'])
+  raw.fill(0)
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:utf('Arom.D/desk/1/'+salt),iterations:600000},src,256))
+  const master=await crypto.subtle.importKey('raw',bits,'HKDF',false,['deriveBits','deriveKey'])
+  bits.fill(0)
+  const scope=name=>({name:'HKDF',hash:'SHA-256',salt:utf(salt),info:utf('Arom.D/1/'+name)})
+  const data=async name=>new Uint8Array(await crypto.subtle.deriveBits(scope(name),master,256))
+  const secret=await data('account')
+  const key=await crypto.subtle.deriveKey(scope('vault'),master,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+  const proof=await hash(utf(salt+':'+hex(await data('check'))))
+  const credentials={address:'desk-'+salt+'@aromd.invalid',password:base64(secret),key,proof}
+  secret.fill(0)
+  return credentials
+}
+
+const deskSalt="f4e3e194750d9de1e049239acb53114c"
+async function checkRole(user){
+ if(!user||!store)return false
+ const token=await limitTime(user.getIdTokenResult())
+ const until=(Number(token.claims.auth_time)+14400)*1000
+ if(!Number.isFinite(until)||until<=Date.now())return false
+ const role=await limitTime(store.doc('aromd_admins/'+user.uid).get(fromServer))
+ if(!role.exists||role.metadata.fromCache||role.data().kind!=='desk-v1'||role.data().enabled!==true)return false
+ if(auth.currentUser?.uid!==user.uid)return false
+ verifiedUid=user.uid;verifiedUntil=until
+ clearTimeout(expiry);expiry=setTimeout(lockDesk,Math.min(14400000,until-Date.now()))
+ return true
+}
+async function lockDesk(){
+ if(lockPending)return
+ lockPending=true;verifiedUid='';verifiedUntil=0;clearTimeout(expiry)
+ state.responses=[];state.coupleSelected=[];state.lastResult=null;state.couple=null
+ document.getElementById('app').replaceChildren()
+ document.getElementById('navRight').replaceChildren()
+ try{await auth?.signOut()}catch{}
+ location.reload()
 }
 async function checkAdminAuth(){
-  if(!IS_ADMIN) return true;
-  try{
-    const saved = localStorage.getItem('kepti_admin_auth');
-    if(saved === ADMIN_PASSWORD_HASH) return true; // 이 기기에서 이미 인증됨
-  }catch(e){}
-  return false;
+ if(!IS_ADMIN)return true
+ try{localStorage.removeItem('kepti_admin_auth')}catch{}
+ if(!auth)return false
+ try{
+   const u=await limitTime(new Promise((resolve,reject)=>{
+     const off=auth.onAuthStateChanged(user=>{off();resolve(user)},reject)
+   }))
+   return await checkRole(u)
+ }catch{return false}
+}
+async function authenticate(pw){
+ if(!store||!auth||!navigator.onLine)throw Error('offline')
+ 
+ const keys=await deskKeys(pw,deskSalt)
+ try{
+   const login=await auth.signInWithEmailAndPassword(keys.address,keys.password)
+   if(await checkRole(login.user))return true
+   await auth.signOut()
+   return false
+ }catch(e){
+   if(['auth/user-not-found','auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password'].includes(e.code))return false
+   throw e
+ }finally{keys.password='';keys.proof.fill(0);keys.key=null}
+}
+if(IS_ADMIN){
+ auth?.onAuthStateChanged(u=>{if(verifiedUid&&u?.uid!==verifiedUid)void lockDesk()})
+ addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&verifiedUid&&!verified())void lockDesk()
+ })
 }
 
 // 앱 디자인에 맞춘 관리자 잠금 화면
@@ -629,9 +697,14 @@ function renderAdminLock(){
   const doCheck = async ()=>{
     const pw = input.value;
     if(!pw){ err.textContent = '비밀번호를 입력해주세요.'; return; }
-    const h = await sha256Hex(pw);
-    if(h === ADMIN_PASSWORD_HASH){
-      try{ localStorage.setItem('kepti_admin_auth', h); }catch(e){}
+    const gate=document.getElementById('adminPwBtn')
+    if(gate.disabled)return
+    gate.disabled=true;err.textContent='확인 중…'
+    let ok=false
+    try{ok=await authenticate(pw)}
+    catch{err.textContent='인증에 연결하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.';return}
+    finally{gate.disabled=false;input.value=''}
+    if(ok){
       render();
     } else {
       tries++;
@@ -666,7 +739,8 @@ let state = {
 const PAGE_SIZE = 1;
 const TOTAL_PAGES = 81;
 
-function render(){ 
+function render(){
+  if(IS_ADMIN&&!verified()){void lockDesk();return} 
   const app = document.getElementById('app');
   const navRight = document.getElementById('navRight');
   navRight.innerHTML = '';
@@ -675,7 +749,7 @@ function render(){
     const back = document.createElement('span');
     back.className='navlink'; back.textContent='← 처음으로';
     back.onclick = async ()=>{
-      if(state.view==='survey') await saveDraft();
+      if(_submitting)return; if(state.view==='survey') await saveDraft();
       state.view='landing'; state.answers={}; state.page=0; state.meta={name:'',gender:'',spouse:'',job:'',birth:''}; render();
     };
     navRight.appendChild(back);
@@ -699,7 +773,7 @@ async function renderLanding(app){
       saveSettings(state.settings);
     }
   });
-  state.responses = await getResponses();
+  const countPromise=syncFromFirebase()
   const draft = await getDraft();
   const hasDraft = draftHasProgress(draft);
 
@@ -742,7 +816,7 @@ async function renderLanding(app){
 
     <div class="card">
       <h3>응답 목록</h3>
-      <p>이 폰에 저장된 응답 ${state.responses.length}건</p>
+      <p id="landingCount">저장된 응답을 확인하고 있습니다.</p>
       <button class="btn-ghost btn-block" id="listBtn">목록 보기 →</button>
     </div>
 
@@ -794,20 +868,31 @@ async function renderLanding(app){
     if(hasDraft){ await clearDraft(); }
     state.view='survey'; state.answers={}; state.page=0; state.meta={name:'',gender:'',spouse:'',job:'',birth:''}; render(); window.scrollTo(0,0);
   };
-  document.getElementById('listBtn').onclick = ()=>{ state._listSynced=false; state.view='list'; render(); };
+  countPromise.then(ok=>{
+    const label=document.getElementById('landingCount')
+    if(label)label.textContent=ok?'저장된 응답 '+state.responses.length+'건':'응답을 불러오지 못했습니다. 목록에서 다시 시도하세요.'
+  })
+  document.getElementById('listBtn').onclick = ()=>{state._listSynced=false;state.view='list';render()};
   const lockBtn = document.getElementById('adminLockBtn');
   if(lockBtn) lockBtn.onclick = ()=>{
     if(confirm('이 기기에서 로그아웃할까요? 다시 들어오려면 비밀번호가 필요합니다.')){
-      try{ localStorage.removeItem('kepti_admin_auth'); }catch(e){}
-      location.href = location.pathname + '?u'; // 응답자 모드로 이동
+      verifiedUid='';verifiedUntil=0;state.responses=[];auth.signOut().finally(()=>{location.href=location.pathname+'?u'})
     }
   };
   const pwTest = document.getElementById('pwTestBtn');
   if(pwTest) pwTest.onclick = async ()=>{
-    const pw = prompt('현재 관리자 비밀번호를 입력해보세요 (테스트용 — 로그아웃되지 않습니다)');
-    if(pw===null) return;
-    const h = await sha256Hex(pw);
-    if(h === ADMIN_PASSWORD_HASH){
+    const input=document.createElement('input')
+    input.type='password';input.inputMode='numeric';input.autocomplete='off';input.placeholder='관리자 비밀번호'
+    const dlg=document.createElement('dialog')
+    dlg.style.cssText='width:min(90vw,360px);border:1px solid var(--line);border-radius:12px;padding:22px;color:var(--navy)'
+    dlg.innerHTML='<h3>비밀번호 확인 테스트</h3><form method="dialog" style="display:grid;gap:10px"><button value="check" class="btn-primary">확인</button><button value="cancel" class="btn-ghost">취소</button></form>'
+    dlg.querySelector('form').prepend(input);document.body.append(dlg)
+    const confirmed=await new Promise(resolve=>{dlg.onclose=()=>resolve(dlg.returnValue==='check');dlg.showModal()})
+    const pw=input.value;input.value='';dlg.remove()
+    if(!confirmed||!pw)return
+    let correct=false
+    try{correct=await authenticate(pw)}catch{alert('인증 서버 연결을 확인해 주세요.');return}
+    if(correct){
       alert('✅ 비밀번호가 정상 작동합니다.\n다른 기기에서 관리자 링크로 접속하면 이 비밀번호를 물어봅니다.');
     } else {
       alert('❌ 입력한 비밀번호가 현재 설정된 비밀번호와 다릅니다.');
@@ -966,7 +1051,7 @@ function renderSurvey(app){
         <p>정답이 없는 검사입니다. 평소 습관처럼 편안하게 답해주세요.</p>
         <div class="field">
           <label class="field-label">이름 *</label>
-          <input type="text" id="metaName" value="${state.meta.name}">
+          <input type="text" id="metaName" maxlength="48" value="${esc(state.meta.name)}">
         </div>
         <div class="row2">
           <div class="field">
@@ -979,12 +1064,12 @@ function renderSurvey(app){
           </div>
           <div class="field">
             <label class="field-label">배우자 이름</label>
-            <input type="text" id="metaSpouse" value="${esc(state.meta.spouse||'')}" placeholder="예: 홍길동">
+            <input type="text" id="metaSpouse" maxlength="48" value="${esc(state.meta.spouse||'')}" placeholder="예: 홍길동">
           </div>
         </div>
         <div class="field">
           <label class="field-label">직업 / 세부직무</label>
-          <input type="text" id="metaJob" value="${esc(state.meta.job||'')}" placeholder="예: 회사원(마케팅), 간호사(산부인과)">
+          <input type="text" id="metaJob" maxlength="100" value="${esc(state.meta.job||'')}" placeholder="예: 회사원(마케팅), 간호사(산부인과)">
           <div style="font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5;">직업 적합도 분석에 활용되므로, 현재 담당 업무까지 구체적으로 작성해주세요.<br>예) 회사원(마케팅) / 간호사(산부인과)</div>
         </div>
         <div class="field">
@@ -1035,7 +1120,7 @@ function renderSurvey(app){
     let _advancing = false; // 이 화면에서 자동 넘김 중복 방지
     app.querySelectorAll('.scale label').forEach(lab=>{
       lab.addEventListener('click', ()=>{
-        if(_advancing) return;
+        if(_submitting||_advancing) return;
         const sc = lab.closest('.scale');
         const v = lab.dataset.v;
         state.answers[sc.dataset.q] = v;
@@ -1054,19 +1139,24 @@ function renderSurvey(app){
     setupBirthPicker();
   }
 
-  if(page>0) document.getElementById('prevBtn').onclick = ()=>{ state.page--; saveDraft(); window.scrollTo(0,0); render(); };
+  if(page>0) document.getElementById('prevBtn').onclick = ()=>{ if(_submitting)return; state.page--; saveDraft(); window.scrollTo(0,0); render(); };
   const nextBtn = document.getElementById('nextBtn');
   if(nextBtn) nextBtn.onclick = async ()=>{
     if(isMetaPage){
       const nm = document.getElementById('metaName').value.trim();
-      if(!nm){ alert('이름을 입력해주세요.'); return; }
+      if(!nm||!nm.replace(/[\p{Z}\p{Cc}\p{Cf}]/gu,"")){ alert('이름을 입력해주세요.'); return; }
       state.meta.name = nm;
       state.meta.gender = document.getElementById('metaGender').value;
       const spouseEl = document.getElementById('metaSpouse');
       state.meta.spouse = spouseEl ? spouseEl.value.trim() : '';
       state.meta.job = document.getElementById('metaJob').value.trim();
       state.meta.birth = readBirthPicker();
-      state.page++; await saveDraft(); window.scrollTo(0,0); render(); return;
+      const birth=state.meta.birth,parsed=new Date(birth+'T00:00:00Z')
+        const thToday=new Date(Date.now()+7*3600000).toISOString().slice(0,10)
+        if(birth&&(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==birth||birth>thToday)){
+          alert('생년월일을 확인해주세요.');return
+        }
+        state.page++; await saveDraft(); window.scrollTo(0,0); render(); return;
     }
     // 마지막 문항 제출
     if(!state.answers[page]){ alert('답을 선택해주세요.'); return; }
@@ -1123,7 +1213,7 @@ async function sendResultEmail(record){
 function markEmailStatus(recordId, status){
   const list = getResponses();
   const rec = list.find(r=>r.id===recordId);
-  if(rec){ rec.emailStatus = status; saveResponses(list); }
+  if(rec){ rec.emailStatus = status; }
   if(state.lastResult && state.lastResult.id===recordId){ state.lastResult.emailStatus = status; }
 }
 
@@ -1139,26 +1229,31 @@ async function submitSurvey(){
     const tid = itemToType[q];
     scores[tid] += v;
   }
-  const record = {
-    id: 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
-    name: state.meta.name||'', gender: state.meta.gender||'', spouse: state.meta.spouse||'', relation: '', job: state.meta.job||'', birth: state.meta.birth||'',
-    date: new Date().toISOString(),
-    answers: state.answers,
-    scores,
-    emailStatus: 'pending',
-  };
-  const list = await getResponses();
-  list.push(record);
-  await saveResponses(list);      // 로컬 캐시에 저장 (오프라인 대비)
-  // 공용 저장소(Firebase)에 저장 → 실패하면 _pending 표시 후 다음 동기화 때 재시도
-  fbSaveResponse(record).then(ok=>{
-    if(!ok){
-      const all = getResponses();
-      const r = all.find(x=>x.id===record.id);
-      if(r){ r._pending = true; saveResponses(all); }
+    const next=document.getElementById('nextBtn')
+    const prev=document.getElementById('prevBtn')
+    next.disabled=true;next.textContent='저장 중…';if(prev)prev.disabled=true
+    document.getElementById('submitError')?.remove()
+    const answers=Object.fromEntries(Array.from({length:81},(_,i)=>[String(i+1),Number(state.answers[i+1])]))
+    const profile={name:state.meta.name.trim(),gender:state.meta.gender||'',spouse:(state.meta.spouse||'').trim(),job:(state.meta.job||'').trim(),birth:state.meta.birth||''}
+    let record
+    try{
+      const fp=hex(await hash(utf(JSON.stringify([profile,answers]))))
+      const previous=state.submission||getDraft()?.submission
+      if(previous?.fp===fp && /^[0-9a-f-]{36}$/.test(previous.id))state.submission=previous
+      else state.submission={fp,id:crypto.randomUUID()}
+      saveDraft()
+      record={...profile,id:state.submission.id,answers,scores,date:new Date().toISOString(),emailStatus:'pending'}
+      if(!await fbSaveResponse(record))throw Error('not confirmed')
+    }catch{
+      next.disabled=false;next.textContent='제출하기';if(prev)prev.disabled=false
+      const msg=document.createElement('p')
+      msg.id='submitError';msg.setAttribute('role','alert')
+      msg.style.color='#a44230'
+      msg.textContent='서버 저장을 확인하지 못했습니다. 연결을 확인하고 제출하기를 다시 눌러 주세요.'
+      next.parentElement.after(msg)
+      return
     }
-  });
-  await clearDraft();
+    await clearDraft();state.submission=null;state._listSynced=false
   state.lastResult = record;
 
   // 결과 이메일 자동 전송 (실패해도 로컬 저장/결과 표시는 정상 진행)
@@ -1183,7 +1278,7 @@ async function submitSurvey(){
     }
     return;
   } finally {
-    setTimeout(()=>{ _submitting = false; }, 2000);
+    _submitting=false;
   }
 }
 
@@ -1997,36 +2092,37 @@ function doPrintCouple(){
 }
 
 /* ---------- 목록 ---------- */
-// Firebase에서 최신 응답을 받아 로컬 캐시와 병합
-async function syncFromFirebase(){
-  const remote = await fbGetResponses();
-  if(remote === null) return false; // Firebase 미연결/실패 → 로컬 캐시 유지
-  const remoteIds = new Set(remote.map(r=>r.id));
-  // '_pending'(업로드 실패로 아직 못 올라간 것)만 다시 올린다. 그 외 로컬 전용은 무시(=다른 기기서 삭제된 것).
-  const local = getResponses();
-  for(const r of local){
-    if(r._pending && !remoteIds.has(r.id)){
-      const ok = await fbSaveResponse(r);
-      if(ok){ delete r._pending; remote.push(r); }
-    }
+// Never upload an old device cache or replace it with the cloud list.
+let pendingRead=null
+function syncFromFirebase(){
+  if(!pendingRead){
+    pendingRead=fbGetResponses().then(rows=>{
+      if(!verified())return false
+      state.responses=rows;return true
+    }).catch(e=>{
+      if(e.code==='permission-denied'||e.code==='unauthenticated')void lockDesk()
+      return false
+    }).finally(()=>{pendingRead=null})
   }
-  // Firebase 내용을 기준으로 로컬 캐시를 교체 → 다른 기기에서 삭제된 것은 여기서 사라짐
-  const sorted = remote.slice().sort((a,b)=> (a.date<b.date?-1:1));
-  saveResponses(sorted);
-  return true;
+  return pendingRead
 }
 
 async function renderList(app){
   const selecting = state.coupleSelecting || false;
   const selected = state.coupleSelected || [];
 
-  // 먼저 로컬 캐시로 즉시 표시, 그다음 Firebase에서 최신본 동기화
+  if(!verified())return void lockDesk()
   if(!selecting && !state._listSynced){
-    syncFromFirebase().then(ok=>{
-      if(ok){ state._listSynced = true; if(state.view==='list') renderList(app); }
-    });
+    const ok=await syncFromFirebase()
+    if(!verified()||state.view!=='list')return
+    if(!ok){
+      app.innerHTML='<div class="card"><h3>응답 목록</h3><p role="alert">서버에서 목록을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p><button class="btn-ghost" id="refreshBtn">다시 불러오기</button></div>'
+      document.getElementById('refreshBtn').onclick=()=>renderList(app)
+      return
+    }
+    state._listSynced=true
   }
-  const allList = (await getResponses()).slice().reverse();
+  const allList=getResponses().slice().reverse();
 
   // 현재 검색어/페이지 기준으로 표시할 목록 계산
   const PER = 20;
@@ -2134,16 +2230,11 @@ async function renderList(app){
             <div class="lr-type" style="background:${typeColor(top.id)};">${w.label}</div>
             <div class="lr-date mono">${dateStr}</div>
           </div>
-          <div class="lr-del" data-id="${rec.id}" title="삭제">🗑</div>`;
+          <div class="lr-del" data-id="${esc(rec.id)}" title="삭제">🗑</div>`;
         row.onclick = (e)=>{
           if(e.target.classList.contains('lr-del')){
             e.stopPropagation();
-            if(confirm(`${rec.name}님의 응답을 삭제할까요? 되돌릴 수 없어요.`)){
-              const all = getResponses().filter(r=>r.id!==rec.id);
-              saveResponses(all);
-              fbDeleteResponse(rec.id);
-              renderList(app);
-            }
+          alert('기존 응답 보호를 위해 관리자 화면에서 삭제할 수 없습니다.');
             return;
           }
           state.lastResult = rec; state.view='result'; render();
